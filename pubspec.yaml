@@ -1,0 +1,25 @@
+name: trainer_power
+description: "智骑 X2 骑行小窗：实时功率、速度与坡度控制。"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  nativeapi: ^0.6.3
+  shared_preferences: ^2.5.6
+  universal_ble: ^3.5.1
+  wakelock_plus: ^1.8.2
+  window_manager: ^0.7.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
