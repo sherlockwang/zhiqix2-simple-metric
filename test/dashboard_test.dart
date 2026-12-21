@@ -503,6 +503,100 @@ void main() {
     });
   });
 
+  group('ride series', () {
+    final x2 = Candidate('id', 'Think X2', cycling: true);
+
+    test('samples 5 s means while riding, skips pauses, flushes the tail', () async {
+      final store = MemoryStore(x2);
+      d = Dashboard(radio, store, clock: () => now)..start();
+      addTearDown(d.dispose);
+      final link = radio.links[0];
+      link.opened.complete();
+      await pumpEventQueue();
+      void ride(int ms, int w, double kph, double? rpm) {
+        for (var t = 0; t < ms; t += 500) {
+          now += 500;
+          link.received!(
+            Profile.indoorBike,
+            Sample()
+              ..watts = w
+              ..speedKph = kph
+              ..cadenceRpm = rpm,
+          );
+          d.tick();
+        }
+      }
+
+      d.startRide();
+      ride(5000, 100, 20, 80);
+      ride(5000, 300, 30, 0);
+      d.pauseRide();
+      ride(20000, 999, 99, 99);
+      d.resumeRide();
+      ride(2000, 200, 25, 90);
+      d.stopRide();
+      final r = store.rides.single;
+      expect(r.samples, 3);
+      expect(r.power, [closeTo(100, 1e-6), closeTo(300, 1e-6), closeTo(200, 1e-6)]);
+      expect(r.speed, [closeTo(20, 1e-6), closeTo(30, 1e-6), closeTo(25, 1e-6)]);
+      expect(r.cadence, [closeTo(80, 1e-6), closeTo(0, 1e-6), closeTo(90, 1e-6)]);
+    });
+
+    test('silent gaps become empty samples', () async {
+      final store = MemoryStore(x2);
+      d = Dashboard(radio, store, clock: () => now)..start();
+      addTearDown(d.dispose);
+      d.startRide();
+      for (var i = 0; i < 30; i++) {
+        now += 500;
+        d.tick();
+      }
+      d.stopRide();
+      expect(store.rides.single.samples, 3);
+      expect(store.rides.single.power, [null, null, null]);
+    });
+
+    test('json round trip and old records', () {
+      final r = RideRecord(start: DateTime(2026, 12, 1), elapsedMs: 10000)
+        ..addSample(212.4, 88.6, 31.27)
+        ..addSample(null, null, 0);
+      final back = RideRecord.fromJson(r.toJson())!;
+      expect(back.power, [212, null]);
+      expect(back.cadence, [89, null]);
+      expect(back.speed, [closeTo(31.3, 1e-9), 0]);
+
+      final old = RideRecord.fromJson({
+        'start': 1,
+        'elapsedMs': 1000,
+        'power': [100, 'x'],
+      })!;
+      expect(old.power, [100, null]);
+      expect(old.cadence, [null, null]);
+      expect(old.speed, [null, null]);
+      expect(RideRecord.fromJson({'start': 1})!.samples, 0);
+    });
+
+    test('detail opens from history and closes on delete, Esc or reopening', () async {
+      final store = MemoryStore(x2);
+      store.rides = [RideRecord(start: DateTime(2026, 1, 1), elapsedMs: 60000)];
+      d = Dashboard(radio, store, clock: () => now)..start();
+      addTearDown(d.dispose);
+      d.toggleHistory();
+      d.openRide(d.rides.single);
+      expect(d.detail, same(d.rides.single));
+      d.closePanels();
+      expect(d.detail, isNull);
+      expect(d.historyOpen, isTrue);
+      d.openRide(d.rides.single);
+      d.toggleHistory();
+      d.toggleHistory();
+      expect(d.detail, isNull);
+      d.openRide(d.rides.single);
+      d.deleteRide(d.rides.single);
+      expect(d.detail, isNull);
+    });
+  });
+
   group('review fixes', () {
     final x2 = Candidate('id', 'Think X2', cycling: true);
 

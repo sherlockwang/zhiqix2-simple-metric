@@ -48,6 +48,7 @@ class Dashboard extends ChangeNotifier {
   String loadLabel = '等效阻力', loadUnit = 'N', loadHint = '按功率和速度估算的力';
   bool picking = false, gradeOpen = false, historyOpen = false, showAll = false;
   List<RideRecord> rides = const [];
+  RideRecord? detail;
   List<Candidate> devices = const [];
   Candidate? selected;
   String scanHint = '';
@@ -240,6 +241,7 @@ class Dashboard extends ChangeNotifier {
   }
 
   void toggleHistory() {
+    detail = null;
     if (historyOpen) {
       historyOpen = false;
     } else {
@@ -255,9 +257,21 @@ class Dashboard extends ChangeNotifier {
       showPicker(false);
     } else if (gradeOpen) {
       toggleGrade();
+    } else if (detail != null) {
+      closeRide();
     } else if (historyOpen) {
       toggleHistory();
     }
+  }
+
+  void openRide(RideRecord record) {
+    detail = record;
+    _changed();
+  }
+
+  void closeRide() {
+    detail = null;
+    _changed();
   }
 
   void stepGrade(int hundredths) {
@@ -337,6 +351,7 @@ class Dashboard extends ChangeNotifier {
     final ride = _ride;
     if (ride == null) return;
     _advanceRide(_now);
+    ride.finish();
     _ride = null;
     if (ride.record.elapsedMs >= 1000) {
       rides = [ride.record, ...rides].take(maxRides).toList();
@@ -348,6 +363,7 @@ class Dashboard extends ChangeNotifier {
 
   void deleteRide(RideRecord record) {
     rides = rides.where((r) => !identical(r, record)).toList();
+    if (identical(detail, record)) detail = null;
     _store.saveRides(rides);
     _changed();
   }
