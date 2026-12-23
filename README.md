@@ -59,12 +59,17 @@ flutter run -d macos      # 或 windows / 连接的 Android 设备
 
 `.github/workflows/build.yml`：
 
-- 推送到 `main` 或提 PR 时：先跑 `flutter analyze` 和测试，再编译三个平台，产物可以在 Actions 页面的 Artifacts 里下载。
-- 推送 `v*` 标签时（如 `git tag v0.2.0 && git push origin v0.2.0`）：额外创建 GitHub Release 并上传三个平台的包，版本号取自标签。
+- 推送到 `main` 或提 PR 时：先跑 `flutter analyze` 和测试，再编译三个平台，产物可以在 Actions 页面的 Artifacts 里下载，下载到的就是 zip / apk / aab 本身，不会再套一层压缩包。
+- 推送 `v*` 标签时（如 `git tag v0.2.0 && git push origin v0.2.0`）：额外创建 GitHub Release 并上传三个平台的包，版本号取自标签。Google Play 用的 aab 只留在 Artifacts 里，不进 Release。
 
 ### Android 签名
 
-不配置签名时，CI 用临时调试密钥签 APK。每次构建的签名都不一样，所以新版装不上，得先卸载旧版。要让 APK 能直接覆盖升级，先生成一次正式密钥：
+| 产物 | 用途 | 命令 |
+|---|---|---|
+| `.apk` | 直接安装 | `flutter build apk --release` |
+| `.aab` | 上传 Google Play | `flutter build appbundle --release` |
+
+不配置签名时，CI 用临时调试密钥签 APK，也不会生成 aab（Google Play 不收调试签名的包）。每次构建的签名都不一样，所以新版装不上，得先卸载旧版。先生成一次正式密钥：
 
 ```sh
 keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias trainer
@@ -80,4 +85,8 @@ base64 -i release.jks | pbcopy
 | `ANDROID_KEY_ALIAS` | `trainer` |
 | `ANDROID_KEY_PASSWORD` | key 密码 |
 
-`release.jks` 要自己保管好，不要提交进仓库。
+`release.jks` 要自己保管好，不要提交进仓库。配好后重新跑一次 CI，Artifacts 里就会多出 `TrainerPower-<版本>-android.aab`。versionCode 取自 CI 运行序号，每次新的运行都会递增。
+
+## 图标
+
+图标由 `tool/icon.swift` 画出，改完在 Mac 上执行 `swift tool/icon.swift` 重新生成各平台文件。

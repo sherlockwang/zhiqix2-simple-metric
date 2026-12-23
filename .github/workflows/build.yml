@@ -75,7 +75,7 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 not set, APK is signed with a throwaway debug key"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set, APK is signed with a throwaway debug key and no Google Play bundle is built"
           fi
 
       - name: Build Android
@@ -88,6 +88,10 @@ jobs:
           flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/$ARTIFACT.apk"
+          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
+            flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+            cp build/app/outputs/bundle/release/app-release.aab "dist/$ARTIFACT.aab"
+          fi
 
       - name: Build Windows
         if: matrix.platform == 'windows'
@@ -106,8 +110,16 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.ARTIFACT }}
-          path: dist/*
+          path: dist/${{ env.ARTIFACT }}.${{ matrix.platform == 'android' && 'apk' || 'zip' }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Google Play bundle
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ env.ARTIFACT }}.aab
+          archive: false
           if-no-files-found: error
 
   release:
@@ -121,11 +133,12 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.zip \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes
