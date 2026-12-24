@@ -43,7 +43,7 @@ void main() {
     );
     expect(chart, findsNWidgets(3));
     final box = tester.getRect(chart.at(1));
-    await mouse.moveTo(Offset(box.left + box.width * 0.75, box.center.dy));
+    await mouse.moveTo(Offset(box.left + box.width * 0.7505, box.center.dy));
     await tester.pump();
     expect(find.text('240'), findsOneWidget);
     expect(find.text('—'), findsWidgets);
@@ -92,4 +92,36 @@ void main() {
     expect(tester.takeException(), isNull);
     d.dispose();
   });
+
+  for (final screen in const [Size(360, 800), Size(800, 360), Size(800, 1280), Size(1280, 800)]) {
+    testWidgets('mobile layout fills a ${screen.width.toInt()}x${screen.height.toInt()} screen', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = screen;
+      addTearDown(tester.view.reset);
+      final d = Dashboard(FakeRadio(), MemoryStore(Candidate('id', 'Think X2', cycling: true)), clock: () => 0)
+        ..start();
+      await tester.pumpWidget(TrainerApp(d));
+      await tester.pump();
+      final content = find.descendant(of: find.byType(FittedBox).first, matching: find.byType(Focus)).first;
+      final rect = tester.getRect(content);
+      expect(rect.left, closeTo(0, 0.5));
+      expect(rect.top, closeTo(0, 0.5));
+      expect(rect.right, closeTo(screen.width, 0.5));
+      expect(rect.bottom, closeTo(screen.height, 0.5));
+
+      d.toggleGrade();
+      await tester.pump();
+      await tester.showKeyboard(find.byType(EditableText));
+      tester.view.viewInsets = FakeViewPadding(bottom: screen.height * 0.4);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.getRect(find.text('应用')).bottom, lessThanOrEqualTo(screen.height * 0.6));
+      tester.view.viewInsets = FakeViewPadding.zero;
+      d.toggleHistory();
+      await tester.pump();
+      expect(tester.getRect(content).bottom, lessThanOrEqualTo(screen.height + 0.5));
+      expect(tester.takeException(), isNull);
+      d.dispose();
+    });
+  }
 }

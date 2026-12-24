@@ -105,6 +105,7 @@ Future<void> main() async {
     _setUpWindow(scale);
   } else {
     WakelockPlus.enable();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
   final data = await getApplicationSupportDirectory();
   data.createSync(recursive: true);
@@ -281,11 +282,11 @@ class _ShellState extends State<_Shell> {
 
   @override
   Widget build(BuildContext context) {
-    final card = Material(
-      type: MaterialType.transparency,
-      child: ListenableBuilder(listenable: widget.dashboard, builder: (context, _) => _Card(widget.dashboard)),
-    );
     if (widget.onSize != null) {
+      final card = Material(
+        type: MaterialType.transparency,
+        child: ListenableBuilder(listenable: widget.dashboard, builder: (context, _) => _Card(widget.dashboard)),
+      );
       final width = _windowWidth * _shown;
       return ColoredBox(
         color: Platform.isMacOS ? const Color(0x00000000) : _C.surface,
@@ -332,19 +333,35 @@ class _ShellState extends State<_Shell> {
         ),
       );
     }
+    // 横竖屏按屏幕尺寸判断，不受键盘弹出影响，否则输入框会被重建而失焦。
+    final screen = MediaQuery.sizeOf(context);
+    final wide = screen.width > screen.height * 1.2;
+    final width = wide ? _windowWidth * 2 : _windowWidth;
     return ColoredBox(
-      color: const Color(0xFF0E1211),
+      color: _C.surface,
       child: SafeArea(
         child: Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: SizedBox(width: _windowWidth, child: card),
-              ),
-            ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              if (box.biggest.isEmpty) return const SizedBox.shrink();
+              return SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: SizedBox(
+                    width: width,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ListenableBuilder(
+                        listenable: widget.dashboard,
+                        builder: (context, _) =>
+                            _Card(widget.dashboard, fillHeight: box.maxHeight * width / box.maxWidth, wide: wide),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -398,8 +415,12 @@ class _InitialState extends State<_Initial> {
 }
 
 class _Card extends StatefulWidget {
-  const _Card(this.d);
+  const _Card(this.d, {this.fillHeight, this.wide = false});
   final Dashboard d;
+
+  /// 全屏时至少要撑到的高度；为 null 时是桌面小窗。
+  final double? fillHeight;
+  final bool wide;
   @override
   State<_Card> createState() => _CardState();
 }
@@ -434,40 +455,85 @@ class _CardState extends State<_Card> {
 
   @override
   Widget build(BuildContext context) {
-    final radius = Platform.isWindows ? 0.0 : 13.0;
+    final fill = widget.fillHeight;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): d.closePanels},
       child: Focus(
         autofocus: true,
         child: DefaultTextStyle.merge(
           style: const TextStyle(color: _C.text, fontSize: 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: _C.surface,
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: _C.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _drag(_header()),
-                _drag(_readout()),
-                _drag(_metrics()),
-                _rideBar(),
-                if (d.gradeOpen) _gradePanel(),
-                const _Line(margin: EdgeInsets.symmetric(horizontal: 13)),
-                _deviceButton(),
-                if (d.picking) _picker(),
-                if (d.historyOpen) _history(),
-              ],
-            ),
-          ),
+          child: fill == null ? _window() : _fullscreen(fill),
         ),
       ),
     );
   }
+
+  Widget _window() {
+    return Container(
+      decoration: BoxDecoration(
+        color: _C.surface,
+        borderRadius: BorderRadius.circular(Platform.isWindows ? 0 : 13),
+        border: Border.all(color: _C.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_drag(_header()), _drag(_readout()), _drag(_metrics()), ..._controls(), ..._device()],
+      ),
+    );
+  }
+
+  Widget _fullscreen(double height) {
+    Widget column(List<List<Widget>> groups) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final g in groups)
+            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: g),
+        ],
+      ),
+    );
+    if (widget.wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: column([
+              [_header()],
+              [_readout()],
+              _controls(),
+            ]),
+          ),
+          Expanded(
+            child: column([
+              [const SizedBox(height: 13), _metrics()],
+              _device(),
+            ]),
+          ),
+        ],
+      );
+    }
+    final panelOpen = d.gradeOpen || d.picking || d.historyOpen;
+    return column([
+      [_header()],
+      [_readout(panelOpen ? 1 : 1.5)],
+      [_metrics()],
+      [..._controls(), ..._device()],
+    ]);
+  }
+
+  List<Widget> _controls() => [_rideBar(), if (d.gradeOpen) _gradePanel()];
+
+  List<Widget> _device() => [
+    const _Line(margin: EdgeInsets.symmetric(horizontal: 13)),
+    _deviceButton(),
+    if (d.picking) _picker(),
+    if (d.historyOpen) _history(),
+  ];
 
   Widget _drag(Widget child) => _desktop ? DragToMoveArea(child: child) : child;
 
@@ -533,11 +599,11 @@ class _CardState extends State<_Card> {
     );
   }
 
-  Widget _readout() {
+  Widget _readout([double scale = 1]) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(17, 0, 12, 2),
       child: SizedBox(
-        height: 77,
+        height: 77 * scale,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -546,11 +612,14 @@ class _CardState extends State<_Card> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.bottomLeft,
-                child: Text(d.powerText, style: _numbers(70, FontWeight.w600, const Color(0xFFF4F7EF), height: 1.1)),
+                child: Text(
+                  d.powerText,
+                  style: _numbers(70 * scale, FontWeight.w600, const Color(0xFFF4F7EF), height: 1.1),
+                ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 7, bottom: 13),
+              padding: EdgeInsets.only(left: 7, bottom: 13 * scale),
               child: Text('W', style: _numbers(21, FontWeight.w500, _C.accent)),
             ),
           ],

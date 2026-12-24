@@ -3,7 +3,7 @@
 实时显示智骑 X2 的功率（W）、速度（km/h）、踏频（rpm）和阻力/坡度，可以给骑行台发送目标坡度，并记录每次骑行的时间、距离、爬升、平均速度、功率和踏频。
 
 - **Windows / macOS**：置顶小窗，拖动功率数字可以把它放到屏幕角落，适合边看视频边骑。
-- **Android**：全屏显示，骑行时屏幕保持常亮。
+- **Android**：全屏显示（隐藏状态栏和导航栏，从屏幕边缘滑动可临时呼出），横屏时分左右两栏，骑行时屏幕保持常亮。
 
 用 Flutter 写成，蓝牙使用 [universal_ble](https://pub.dev/packages/universal_ble)。旧的 Windows WPF 版本在 `legacy/windows-wpf/`。
 
